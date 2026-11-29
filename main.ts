@@ -13,8 +13,14 @@
 //
 // Run outside the grader with:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+//
+// The copy is deliberately boring: no resizing, no re-encoding, no network.
+// entry.png is 1024x1024 and 908,496 bytes, under the 1 MiB gate, so the
+// grader's two runs see identical bytes and the picture gate has nothing
+// to refuse. Determinism is the whole point — the same input file, the
+// same output file, every time.
 
-import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,6 +36,23 @@ for (const name of readdirSync(outDir)) {
 }
 
 copyFileSync(source, join(outDir, "entry.png"));
+
+// One receipt line on stderr, so a local run can be eyeballed: the size
+// copied. stdout stays silent; the grader reads files, not logs.
+console.error(`main.ts: copied entry.png (${statSync(source).size.toLocaleString("en-US")} bytes) -> ${join(outDir, "entry.png")}`);
+
+// A second, independent check right after the copy: the source must still
+// be exactly the 908,496 bytes this entry was built from, and the file
+// just written must match it byte for byte. A picture that changed under
+// us fails loudly here instead of shipping a wrong image to the grader.
+const expectedBytes = 908496;
+const written = readFileSync(join(outDir, "entry.png"));
+if (statSync(source).size !== expectedBytes) {
+  throw new Error(`main.ts: entry.png is ${statSync(source).size.toLocaleString("en-US")} bytes, expected ${expectedBytes.toLocaleString("en-US")}`);
+}
+if (!written.equals(readFileSync(source))) {
+  throw new Error(`main.ts: ${join(outDir, "entry.png")} differs from entry.png after copy`);
+}
 
 // The gate's own limits, checked locally so a bad picture is caught here
 // before it ever reaches the scorer: at most 1 MiB, at most 1024x1024 px,
